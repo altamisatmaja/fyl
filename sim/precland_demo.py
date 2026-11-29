@@ -28,6 +28,7 @@ from pathlib import Path
 
 from brain.detect.landing import PI_CAM3_WIDE_1280x720, MarkerFinder
 from brain.mav.link import Link
+from brain.run import Brain
 from sim.fake_world import DownCamera, Marker
 from sim.sitl import BRAIN_PORT, Pilot, mavlink, sitl
 
@@ -55,36 +56,56 @@ def park(pilot: Pilot, north: float, east: float, alt: float, timeout_s: float =
     raise TimeoutError("pilot: could not park over the start point")
 
 
+class DelayedLink:
+    """The Pi's processing delay: LANDING_TARGET leaves `latency` s after the frame."""
+
+    def __init__(self, link: Link, latency: float) -> None:
+        self.link, self.latency, self.queue = link, latency, deque()
+        self.sent = 0
+
+    def poll(self):
+        return self.link.poll()
+
+    def send_landing_target(self, target) -> None:
+        self.queue.append((time.monotonic() + self.latency, target))
+
+    def flush(self) -> None:
+        while self.queue and self.queue[0][0] <= time.monotonic():
+            self.link.send_landing_target(self.queue.popleft()[1])
+            self.sent += 1
+
+
+class _NoGuard:
+    blocked: dict = {}
+
+
 def land_round(pilot: Pilot, link: Link, cam: DownCamera, finder: MarkerFinder, brain_on: bool,
                latency: float = 0.0) -> dict:
     pilot.set_mode("LAND")
-    sent = seen = frames = 0
-    queue: deque = deque()  # (send at, target): the Pi's processing delay
+    seen = frames = 0
+    out = DelayedLink(link, latency)
+    # brain quiet (control round) = shadow: it looks but cannot send
+    brain = Brain(out, follow=False, finder=finder, shadow=not brain_on, guard=_NoGuard())
     lowest_seen = math.inf
     deadline = time.monotonic() + 90
     while pilot.conn.motors_armed() and time.monotonic() < deadline:
-        link.poll()
         pilot.drain()
         lp = pilot.conn.messages["LOCAL_POSITION_NED"]
         att = pilot.conn.messages["ATTITUDE"]
         img = cam.render(MARKER, (lp.x, lp.y, lp.z), att.roll, att.pitch, att.yaw)
         frames += 1
-        target = finder.find(img)
-        if target is not None:
+        row = brain.tick(down_image=img)
+        if row["marker"] is not None:
             seen += 1
             lowest_seen = min(lowest_seen, -lp.z)
-            if brain_on and target.distance_m:
-                queue.append((time.monotonic() + latency, target))
-        while queue and queue[0][0] <= time.monotonic():
-            link.send_landing_target(queue.popleft()[1])
-            sent += 1
+        out.flush()
         time.sleep(1 / CAMERA_HZ)
     pilot.wait(lambda: not pilot.conn.motors_armed(), 30, "disarm after landing")
     pilot.drain()
     lp = pilot.conn.messages["LOCAL_POSITION_NED"]
     return dict(
         error_m=math.hypot(lp.x - MARKER.north, lp.y - MARKER.east),
-        sent=sent, seen=seen, frames=frames, lowest_seen=lowest_seen,
+        sent=out.sent, seen=seen, frames=frames, lowest_seen=lowest_seen,
         at=(round(lp.x, 2), round(lp.y, 2)),
     )
 

@@ -4,12 +4,12 @@ fase,kategori,item,rekomendasi,qty,harga_satuan_min_idr,harga_satuan_max_idr,sta
 1,Propulsi,Motor brushless,2212 920KV (CW+CCW),5,70000,120000,wajib,4 terpasang + 1 cadangan; dirancang untuk 3S
 1,Propulsi,ESC,30A BLHeli_S/BLHeli_32 dengan DShot,5,60000,120000,wajib,4 terpasang + 1 cadangan
 1,Propulsi,Propeller,1045 (10x4.5) plastik atau nylon,6,15000,35000,wajib,Dihitung per pasang CW/CCW; prop pasti patah saat latihan
-1,Avionik,Flight controller,Matek H743-SLIM V3 (ArduPilot),1,900000,1400000,wajib,Alternatif lebih murah SpeedyBee F405 V4 FC (tanpa ESC)
+1,Avionik,Flight controller,"Holybro Kakute H7 (V1.3 atau V2; STM32H743, flash 2 MB)",1,1900000,3300000,wajib,"Matek H743-SLIM V3 berhenti produksi Jun 2025 dan V4 dilaporkan habis; versi palsu beredar. Alternatif: Holybro Pixhawk 6C Mini (USD 177 + kirim). JANGAN board F405 1 MB (mis. SpeedyBee F405 V4): firmware ArduPilot-nya tanpa precision landing dan optical flow. Harga: Tokopedia Kakute H7 V1.3 Rp2,09 jt (Nov 2026)"
 1,Avionik,GPS + kompas,Matek M10Q-5883 atau setara (u-blox M10 + QMC5883),1,350000,650000,wajib,Wajib untuk Loiter dan RTL serta mode GUIDED
 1,Avionik,Modul daya + sensor arus,Matek FCHUB-6S / PM dengan current sensor,1,150000,300000,wajib,Supaya ArduPilot tahu sisa baterai (battery failsafe)
-1,Radio,Transmitter (remote),RadioMaster Pocket ELRS atau Boxer ELRS,1,1100000,2600000,wajib,Pocket cukup untuk mulai
+1,Radio,Transmitter (remote),RadioMaster Pocket ELRS atau Boxer ELRS,1,1450000,2500000,wajib,"Pocket cukup untuk mulai. Tokopedia Pocket ELRS Rp1,48-1,5 jt (Nov 2026)"
 1,Radio,Receiver,ExpressLRS 2.4GHz (RadioMaster RP1/RP2),1,150000,280000,wajib,Bisa sekaligus telemetri MAVLink (ELRS 3.5+)
-1,Daya,Baterai LiPo,3S 5000mAh 30C+ XT60,2,350000,650000,wajib,Dua baterai supaya bisa gantian
+1,Daya,Baterai LiPo,3S 5000mAh 30C+ XT60,2,550000,850000,wajib,"Dua baterai supaya bisa gantian. Tokopedia 3S 5200-6200 mAh XT60 Rp0,6-0,85 jt (Nov 2026); jangan yang termurah"
 1,Daya,Charger LiPo,ISDT 608AC / SkyRC B6 Neo + adaptor,1,500000,1200000,wajib,Pilih yang bisa balance charge
 1,Daya,LiPo safe bag,Fireproof bag,1,60000,150000,wajib,Isi daya dan simpan baterai di sini
 1,Daya,Battery checker,Alarm/checker 1-8S,2,20000,40000,wajib,Satu di drone sebagai alarm tegangan rendah
@@ -20,11 +20,11 @@ fase,kategori,item,rekomendasi,qty,harga_satuan_min_idr,harga_satuan_max_idr,sta
 1,Alat,Multimeter,Multimeter digital,1,100000,300000,wajib,Lewati jika sudah punya
 1,Alat,Smoke stopper,Smoke stopper XT60,1,50000,120000,wajib,Cegah kerusakan saat pertama colok baterai
 1,Alat,Obeng hex,Set hex 1.5/2/2.5/3mm,1,80000,200000,wajib,
-2,Companion,Single board computer,Raspberry Pi 5 8GB,1,1500000,2000000,wajib,Otak AI; jalan Linux
-2,Companion,Akselerator AI,Raspberry Pi AI HAT+ (Hailo-8L 13 TOPS),1,1200000,1800000,wajib,Versi 26 TOPS (Hailo-8) jika budget cukup
+2,Companion,Single board computer,Raspberry Pi 5 8GB,1,1650000,2000000,wajib,"Otak AI; jalan Linux. Tokopedia Rp1,67-1,73 jt (Nov 2026)"
+2,Companion,Akselerator AI,Raspberry Pi AI HAT+ (Hailo-8L 13 TOPS),1,1780000,2500000,wajib,"Versi 26 TOPS (Hailo-8) jika budget cukup. Tokopedia Rp1,79 jt dari penjual resmi, banyak listing Rp2,5-3 jt (Nov 2026)"
 2,Companion,Pendingin,Raspberry Pi 5 Active Cooler,1,80000,150000,wajib,Pi 5 + Hailo panas di dalam frame
 2,Companion,Penyimpanan,microSD 64GB A2 (SanDisk Extreme / Samsung Pro),1,120000,220000,wajib,Slot PCIe dipakai AI HAT; jadi pakai microSD
-2,Companion,Kamera,Raspberry Pi Camera Module 3 Wide,1,500000,800000,wajib,Sudut lebar 120 derajat; autofocus
+2,Companion,Kamera,Raspberry Pi Camera Module 3 Wide,1,650000,1200000,wajib,"Sudut lebar 120 derajat; autofocus. Mouser ID Rp642 rb (belum pajak), Tokopedia Rp1,2 jt (Nov 2026)"
 2,Companion,Kabel kamera panjang,Kabel FPC Pi 5 (22-pin ke 15-pin) 30cm,1,40000,90000,wajib,Pi 5 butuh kabel tipe mini
 2,Companion,Regulator 5V,UBEC 5V 5A (Matek UBEC Duo / Pololu 5V 5A),1,100000,250000,wajib,Pi 5 butuh 5V 5A stabil; jangan ambil dari FC
 2,Companion,Kabel UART,Kabel JST-GH 6-pin ke dupont (FC TELEM ke Pi),2,20000,50000,wajib,Jalur MAVLink antara FC dan Pi
@@ -32,6 +32,7 @@ fase,kategori,item,rekomendasi,qty,harga_satuan_min_idr,harga_satuan_max_idr,sta
 3,Sensor,Rangefinder bawah,Benewake TF-Luna (8m),1,300000,450000,opsional,Ketinggian akurat untuk precision landing
 3,Sensor,Optical flow,Matek 3901-L0X,1,250000,400000,opsional,Hover stabil tanpa GPS (indoor)
 3,Lain,Penanda ArUco,Print ArUco ukuran A3 di papan foam,1,30000,80000,opsional,Target precision landing
-3,Lain,Baterai tambahan,3S 5000mAh,1,350000,650000,opsional,Sesi uji lebih lama
+3,Sensor,Kamera landing (menghadap bawah),"Raspberry Pi Camera Module 3 Wide kedua + kabel FPC Pi 5 30cm, di port CSI kedua Pi 5",1,690000,1290000,usulan,Kamera follow (miring ~30 derajat) tidak melihat lurus ke bawah. Model ini yang sudah diuji di SITL (5/5 dalam 5 cm). Alternatif servo tilt ditolak: sudut kamera follow jadi berubah-ubah dan hitungan jarak follow-me ikut salah
+3,Lain,Baterai tambahan,3S 5000mAh,1,550000,850000,opsional,Sesi uji lebih lama
 4,Upgrade,Komputer AI kuat,NVIDIA Jetson Orin Nano Super Dev Kit,1,4500000,6500000,opsional,Hanya jika Hailo tidak cukup; berat; butuh frame lebih besar
 4,Upgrade,Kamera kedalaman,Luxonis OAK-D Lite,1,2500000,3500000,opsional,Untuk obstacle avoidance berbasis depth

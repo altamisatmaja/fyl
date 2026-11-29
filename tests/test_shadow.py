@@ -7,8 +7,8 @@ import pytest
 from brain.control.follow import Detection, VelocityCommand
 from brain.control.safety import VehicleState
 from brain.mav.link import Link, VehicleTracker
-from brain.shadow import (Frame, ShadowRecorder, lock_read_only, mavlink, read_log, summarize,
-                          verdicts)
+from brain.run import Brain, Frame
+from brain.shadow import lock_read_only, mavlink, read_log, summarize, verdicts
 from brain.detect.landing import LandingTarget
 
 
@@ -104,7 +104,7 @@ def recorder(state=LOITER_IN_AIR, now=100.0):
     link = wired_link()
     guard = lock_read_only(link)
     out = io.StringIO()
-    rec = ShadowRecorder(FakeLink(state), out, guard, clock=lambda: now, wall=lambda: 1.7e9)
+    rec = Brain(FakeLink(state), out, shadow=True, guard=guard, clock=lambda: now, wall=lambda: 1.7e9)
     return rec, out
 
 
@@ -120,10 +120,10 @@ def person(cx=0.6, cy=0.6, h=0.3, stamp=99.9):
 
 def test_row_shows_what_follow_me_would_do_while_the_pilot_flies_loiter():
     rec, out = recorder()
-    row = rec.record(Frame(stamp=99.9, detections=[person()]))
+    row = rec.tick(Frame(stamp=99.9, detections=[person()]))
     assert row["mode"] == "LOITER"  # the real mode is logged, not the pretend one
     w = row["would"]
-    assert w["gate"] == "send" and w["sent_if_guided"] is not None
+    assert w["gate"] == "send" and w["out"] is not None and w["sent"] is False
     assert w["yaw_rate"] > 0  # person right of centre -> turn right
     assert row["latency"] == pytest.approx(0.1)
     assert row["target"] is not None and len(row["det"]) == 1
@@ -134,23 +134,24 @@ def test_unknown_numbers_are_written_as_null_not_nan():
     unknown = VehicleState(mode="LOITER", armed=True, relative_alt_m=math.nan, distance_from_home_m=math.nan,
                            heartbeat_age_s=math.inf, landed_state=None)
     rec, out = recorder(unknown)
-    rec.record(Frame(stamp=99.9, detections=[person()]))
+    rec.tick(Frame(stamp=99.9, detections=[person()]))
     row = strict_json(out.getvalue())
     assert row["alt"] is None and row["hb_age"] is None and row["pitch"] is None
     assert row["would"]["gate"] == "silent"
 
 
-def test_telemetry_only_rows_have_no_frame_fields():
+def test_tick_without_a_frame_has_no_frame_fields_but_still_judges_follow():
     rec, out = recorder()
-    row = rec.record(None)
-    assert "frame" not in row and "would" not in row and rec.frames == 0
+    row = rec.tick(None)
+    assert "frame" not in row and "det" not in row and rec.frames == 0
+    assert row["would"]["reason"].startswith("hold")
 
 
 def test_disarmed_on_the_ground_would_stay_silent():
     ground = VehicleState(mode="STABILIZE", armed=False, relative_alt_m=0.0, distance_from_home_m=0.0,
                           heartbeat_age_s=0.1, landed_state="ON_GROUND")
     rec, _ = recorder(ground)
-    assert rec.record(Frame(99.9, [person()]))["would"]["sent_if_guided"] is None
+    assert rec.tick(Frame(99.9, [person()]))["would"]["out"] is None
 
 
 # --- report ---

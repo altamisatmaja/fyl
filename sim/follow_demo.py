@@ -6,9 +6,7 @@ walks 6 m straight at the drone, walks on east and vanishes mid-stride
 true positions into Detection boxes, one frame late (~100 ms latency), and
 the brain runs exactly what it will run on the Pi:
 
-    state = link.poll()
-    cmd = session.step(boxes, now, state.relative_alt_m, state.pitch_rad)
-    out = gate(decide(state), cmd)
+    brain.tick(Frame(stamp, boxes))   # brain/run.py: poll, follow, gate, send
 
 Run:  .venv/bin/python -m sim.follow_demo [--alt 5] [--trace trace.jsonl]
 """
@@ -22,9 +20,8 @@ import sys
 import time
 from collections import Counter
 
-from brain.control.follow import FollowSession
-from brain.control.safety import Action, decide, gate
 from brain.mav.link import Link
+from brain.run import Brain, Frame
 from sim.fake_world import Camera, Person
 from sim.sitl import BRAIN_PORT, Pilot, sitl
 
@@ -72,7 +69,7 @@ def main() -> int:
         link = Link(f"tcp:127.0.0.1:{BRAIN_PORT}")
         link.wait_heartbeat(30)
         link.request_rates()
-        session = FollowSession()
+        brain = Brain(link)
         person = Person(ROUTE, start_time=math.inf)  # stands still until we say go
         world = World(pilot, Camera(), person)
         t0 = time.monotonic()
@@ -81,27 +78,24 @@ def main() -> int:
 
         def tick(phase):
             now = time.monotonic()
-            state = link.poll()
             boxes = world.frame(now - t0, now - TICK)
-            cmd = session.step(boxes, now, state.relative_alt_m, state.pitch_rad)
-            decision = decide(state)
-            out = gate(decision, cmd)
-            if out is not None:
-                link.send_velocity(out)
-                sent_by_landed[state.landed_state] += 1
+            b = brain.tick(Frame(now - TICK, boxes))
+            w, out = b["would"], b["would"]["out"]
+            if w["sent"]:
+                sent_by_landed[b["landed"]] += 1
             lp, att = world.truth()
             pn, pe = world.person.position(now - t0)
             row = dict(
-                t=round(now - t0, 2), phase=phase, mode=state.mode, landed=state.landed_state,
-                action=decision.action.value, reason=decision.reason, cmd_reason=cmd.reason,
-                vx_cmd=round(out.vx, 2) if out else None, yaw_rate_cmd=round(out.yaw_rate, 3) if out else None,
+                t=round(now - t0, 2), phase=phase, mode=b["mode"], landed=b["landed"],
+                action=w["gate"], reason=w["gate_reason"], cmd_reason=w["reason"],
+                vx_cmd=out["vx"] if out else None, yaw_rate_cmd=out["yaw_rate"] if out else None,
                 drone=[round(lp.x, 2), round(lp.y, 2), round(-lp.z, 2)], yaw=round(att.yaw, 3),
                 speed=round(math.hypot(lp.vx, lp.vy), 2), pitch=round(att.pitch, 3),
                 person=[round(pn, 2), round(pe, 2)], person_visible=world.visible,
                 box=None if not boxes else dict(cx=round(boxes[0].cx, 3), cy=round(boxes[0].cy, 3),
                                                 w=round(boxes[0].w, 3), h=round(boxes[0].h, 3)),
                 dist=round(math.hypot(pn - lp.x, pe - lp.y), 2),
-                home_dist=round(state.distance_from_home_m, 2),
+                home_dist=math.nan if b["home_dist"] is None else b["home_dist"],
             )
             log.append(row)
             if trace:

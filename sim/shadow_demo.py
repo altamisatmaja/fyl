@@ -23,7 +23,8 @@ from pathlib import Path
 
 from brain.control.follow import VelocityCommand
 from brain.mav.link import Link
-from brain.shadow import Frame, ShadowRecorder, format_report, lock_read_only, read_log, summarize, verdicts
+from brain.run import Brain, Frame, Rate
+from brain.shadow import format_report, lock_read_only, read_log, summarize, verdicts
 from sim.fake_world import Camera, Person
 from sim.sitl import BRAIN_PORT, Pilot, mavlink, sitl
 
@@ -91,21 +92,20 @@ def main() -> int:
         camera, person = Camera(), Person(PERSON, start_time=0.0)
         t0 = time.monotonic()
         pending: list = []
-        next_t = time.monotonic()
+        rate = Rate(HZ)
 
         with open(log_path, "w") as out:
-            rec = ShadowRecorder(link, out, guard)
+            rec = Brain(link, out, shadow=True, guard=guard)
 
             def frame():
-                nonlocal pending, next_t
+                nonlocal pending
                 now = time.monotonic()
                 pilot.drain()
                 lp, att = pilot.conn.messages["LOCAL_POSITION_NED"], pilot.conn.messages["ATTITUDE"]
                 box = camera.detect(person, now - t0, (lp.x, lp.y, lp.z), att.roll, att.pitch, att.yaw, now)
                 f, pending = pending, [Frame(stamp=now, detections=[box] if box else [])]
-                rec.record(f[0] if f else Frame(stamp=now, detections=[]))
-                next_t += 1 / HZ  # fixed rate, like a camera: work time is not added on top
-                time.sleep(max(0.0, next_t - time.monotonic()))
+                rec.tick(f[0] if f else Frame(stamp=now, detections=[]))
+                rate.wait()
 
             # the pilot flies the route; the brain only watches
             for wp in ROUTE:

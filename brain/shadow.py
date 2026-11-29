@@ -22,17 +22,11 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import statistics
 import sys
 import time
 from collections import Counter
-from dataclasses import dataclass, field, replace
-from typing import TextIO
 
 from pymavlink import mavutil
-
-from brain.control.follow import Detection, FollowSession
-from brain.control.safety import SafetyConfig, decide, gate
 
 mavlink = mavutil.mavlink
 
@@ -73,63 +67,7 @@ def lock_read_only(link) -> ReadOnlyGuard:
     return guard
 
 
-# --- recording ---
-
-
-@dataclass(frozen=True)
-class Frame:
-    stamp: float  # capture time, same clock as the link
-    detections: list[Detection]
-
-
-def _num(x, nd=3):
-    if x is None or not isinstance(x, (int, float)) or not math.isfinite(x):
-        return None  # json has no NaN / inf
-    return round(float(x), nd)
-
-
-@dataclass
-class ShadowRecorder:
-    link: object
-    out: TextIO
-    guard: ReadOnlyGuard
-    session: FollowSession = field(default_factory=FollowSession)
-    safety: SafetyConfig = field(default_factory=SafetyConfig)
-    clock: object = time.monotonic
-    wall: object = time.time
-    frames: int = 0
-
-    def record(self, frame: Frame | None) -> dict:
-        state = self.link.poll()
-        now = self.clock()
-        row = dict(
-            t=_num(now), wall=_num(self.wall()),
-            mode=state.mode, armed=state.armed, landed=state.landed_state,
-            alt=_num(state.relative_alt_m, 2), home_dist=_num(state.distance_from_home_m, 2),
-            pitch=_num(state.pitch_rad), battery=_num(state.battery_remaining_pct, 0),
-            hb_age=_num(state.heartbeat_age_s, 2),
-            blocked=sum(self.guard.blocked.values()),
-        )
-        if frame is not None:
-            self.frames += 1
-            dets = list(frame.detections)
-            cmd = self.session.step(dets, now, state.relative_alt_m, state.pitch_rad)
-            decision = decide(replace(state, mode="GUIDED"), self.safety)
-            out = gate(decision, cmd)
-            target = self.session.target
-            row.update(
-                frame=self.frames, latency=_num(now - frame.stamp),
-                det=[[_num(d.cx), _num(d.cy), _num(d.w), _num(d.h), _num(d.confidence, 2)] for d in dets],
-                target=None if target is None else [_num(target.cx), _num(target.cy), _num(target.w), _num(target.h)],
-                would=dict(
-                    vx=_num(cmd.vx, 2), yaw_rate=_num(cmd.yaw_rate), reason=cmd.reason,
-                    gate=decision.action.value, gate_reason=decision.reason,
-                    sent_if_guided=None if out is None else dict(vx=_num(out.vx, 2), yaw_rate=_num(out.yaw_rate)),
-                ),
-            )
-        self.out.write(json.dumps(row) + "\n")
-        self.out.flush()  # a crash or a pulled battery keeps everything up to here
-        return row
+# --- recording: brain.run.Brain(shadow=True) ---
 
 
 # --- report ---
@@ -234,6 +172,7 @@ def main(argv=None) -> int:
         return 0 if all(ok for ok, _ in verdicts(s)) else 1
 
     from brain.mav.link import Link
+    from brain.run import Brain, Rate
 
     with open(args.out, "a") as out:  # "a": a reboot mid-flight must not wipe the log
         link = Link(args.url, baud=args.baud)
@@ -241,12 +180,13 @@ def main(argv=None) -> int:
         link.wait_heartbeat(30)
         link.request_rates()
         end = time.monotonic() + args.seconds
-        rec_ = ShadowRecorder(link, out, guard)
+        brain = Brain(link, out, follow=False, shadow=True, guard=guard)
+        rate = Rate(args.hz)
         print(f"recording to {args.out}, Ctrl-C to stop", flush=True)
         try:
             while time.monotonic() < end:
-                rec_.record(None)
-                time.sleep(1 / args.hz)
+                brain.tick()
+                rate.wait()
         except KeyboardInterrupt:
             pass
     return 0
