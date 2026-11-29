@@ -1,0 +1,15 @@
+.venv/
+.venv-sitl/
+vendor/
+__pycache__/
+*.pyc
+logs/
+eeprom.bin
+mav.parm
+mav.tlog*
+terrain/
+.pytest_cache/
+
+# plans and notes stay local
+*.md
+.playwright-mcp/

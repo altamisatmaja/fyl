@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Fyl SITL viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1116; color: #e6e6e6;
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  #scene { position: fixed; inset: 0; }
+  .panel { position: fixed; background: rgba(14,17,22,.86); border: 1px solid #2a2f38; border-radius: 8px; padding: 10px 12px; }
+  #hud { top: 12px; left: 12px; width: 290px; }
+  #hud h1 { font-size: 14px; margin: 0 0 6px; }
+  #hud table { border-collapse: collapse; width: 100%; }
+  #hud td { padding: 1px 0; vertical-align: top; }
+  #hud td:first-child { color: #9aa4b2; width: 46%; }
+  #action { font-weight: 600; padding: 1px 6px; border-radius: 4px; }
+  .send { background: #1f6f3f; } .hold { background: #8a6d00; } .silent { background: #444b55; }
+  #reason { color: #c8ccd2; font-size: 12px; }
+  #cam { top: 12px; right: 12px; }
+  #cam canvas { display: block; background: #1b2a1b; border-radius: 4px; }
+  #cam .label { color: #9aa4b2; font-size: 12px; margin-bottom: 4px; }
+  #bar { left: 12px; right: 12px; bottom: 12px; display: flex; gap: 10px; align-items: center; }
+  #bar input[type=range] { flex: 1; }
+  button { background: #2a2f38; color: #e6e6e6; border: 1px solid #3a414d; border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button.on { background: #2d5b9a; border-color: #3f74c0; }
+  #status { color: #9aa4b2; min-width: 170px; text-align: right; }
+  #legend { left: 12px; bottom: 60px; font-size: 12px; color: #c8ccd2; }
+  #legend span { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+
+<div id="hud" class="panel">
+  <h1>Fyl follow-me (SITL)</h1>
+  <table>
+    <tr><td>Waktu</td><td id="t">–</td></tr>
+    <tr><td>Fase</td><td id="phase">–</td></tr>
+    <tr><td>Mode FC</td><td id="mode">–</td></tr>
+    <tr><td>Gate</td><td><span id="action">–</span></td></tr>
+    <tr><td colspan="2" id="reason"></td></tr>
+    <tr><td>Perintah maju</td><td id="vx">–</td></tr>
+    <tr><td>Perintah belok</td><td id="yaw">–</td></tr>
+    <tr><td>Ketinggian</td><td id="alt">–</td></tr>
+    <tr><td>Kecepatan</td><td id="speed">–</td></tr>
+    <tr><td>Jarak ke orang</td><td id="dist">–</td></tr>
+    <tr><td>Jarak dari home</td><td id="home">–</td></tr>
+    <tr><td>Controller</td><td id="cmdreason">–</td></tr>
+  </table>
+</div>
+
+<div id="cam" class="panel">
+  <div class="label">Yang dilihat kamera</div>
+  <canvas id="camview" width="256" height="168"></canvas>
+</div>
+
+<div id="legend" class="panel">
+  <div><span style="background:#4ea1ff"></span>drone (digambar 4× lebih besar)</div>
+  <div><span style="background:#ff9f43"></span>orang palsu</div>
+  <div><span style="background:#3ddc84"></span>kamera melihat orang</div>
+  <div><span style="background:#e5484d"></span>fence 50 m</div>
+</div>
+
+<div id="bar" class="panel">
+  <button id="play">⏸</button>
+  <button id="live" class="on">LIVE</button>
+  <button id="follow" class="on">Ikuti drone</button>
+  <input id="scrub" type="range" min="0" max="0" value="0">
+  <span id="status">menunggu data…</span>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+// World is local NED (north, east, up = alt). three.js: x = east, y = up, z = -north.
+const P = (n, e, up = 0) => new THREE.Vector3(e, up, -n);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+document.getElementById("scene").appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e1116);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 2000);
+camera.position.set(-30, 45, 40);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(10, 0, -25);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334433, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(40, 80, 20); scene.add(sun);
+
+// ground, grid every 10 m, fence, home
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshLambertMaterial({ color: 0x2f4a2f }));
+ground.rotation.x = -Math.PI / 2; ground.position.set(15, -0.01, -15); scene.add(ground);
+const grid = new THREE.GridHelper(160, 16, 0x5c7a5c, 0x41593f); grid.position.set(15, 0, -15); scene.add(grid);
+const fencePts = [];
+for (let i = 0; i <= 128; i++) { const a = i / 128 * Math.PI * 2; fencePts.push(P(50 * Math.cos(a), 50 * Math.sin(a), 0.05)); }
+scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(fencePts), new THREE.LineBasicMaterial({ color: 0xe5484d })));
+const homeMark = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.05, 32), new THREE.MeshLambertMaterial({ color: 0xdddddd }));
+homeMark.position.copy(P(0, 0, 0.03)); scene.add(homeMark);
+const north = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), P(-6, -6, 0.1), 8, 0xdddddd, 1.5, 1);
+scene.add(north);
+
+// drone: drawn 4x so it is visible from 50 m away
+const drone = new THREE.Group();
+const S = 4;
+const body = new THREE.Mesh(new THREE.BoxGeometry(0.18 * S, 0.08 * S, 0.18 * S), new THREE.MeshLambertMaterial({ color: 0x4ea1ff }));
+drone.add(body);
+const armMat = new THREE.MeshLambertMaterial({ color: 0x9fb4cc });
+const frontMat = new THREE.MeshLambertMaterial({ color: 0xff5c5c });
+for (const [i, a] of [45, 135, 225, 315].entries()) {
+  const r = THREE.MathUtils.degToRad(a);
+  // body forward is -z in the group (north when yaw = 0)
+  const dir = new THREE.Vector3(Math.sin(r), 0, -Math.cos(r));
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03 * S, 0.02 * S, 0.32 * S), i === 0 || i === 3 ? frontMat : armMat);
+  arm.position.copy(dir.clone().multiplyScalar(0.16 * S));
+  arm.lookAt(dir.clone().multiplyScalar(10));
+  drone.add(arm);
+  const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.12 * S, 0.12 * S, 0.01 * S, 24),
+    new THREE.MeshLambertMaterial({ color: 0xcfd8e3, transparent: true, opacity: 0.45 }));
+  rotor.position.copy(dir.clone().multiplyScalar(0.32 * S)).setY(0.04 * S);
+  drone.add(rotor);
+}
+scene.add(drone);
+const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.4 * S, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
+shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
+
+// person: 1.7 m capsule
+const personMat = new THREE.MeshLambertMaterial({ color: 0xff9f43, transparent: true });
+const person = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 1.2, 6, 16), personMat);
+scene.add(person);
+
+const lineMat = (c) => new THREE.LineBasicMaterial({ color: c });
+const droneTrail = new THREE.Line(new THREE.BufferGeometry(), lineMat(0x4ea1ff));
+const personTrail = new THREE.Line(new THREE.BufferGeometry(), lineMat(0xff9f43));
+const sight = new THREE.Line(new THREE.BufferGeometry(), lineMat(0x3ddc84));
+scene.add(droneTrail, personTrail, sight);
+
+// three.js r170 cannot grow a BufferGeometry in place: replace it.
+function setLine(line, points) {
+  line.geometry.dispose();
+  line.geometry = new THREE.BufferGeometry().setFromPoints(points);
+}
+
+function resize() {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize); resize();
+
+// --- data ---
+const rows = [];
+let idx = -1, live = true, playing = true, followDrone = true, lastPoll = 0, replayClock = null;
+const $ = (id) => document.getElementById(id);
+const scrub = $("scrub");
+
+async function poll() {
+  try {
+    const r = await fetch(`/rows?since=${rows.length}`, { cache: "no-store" });
+    const data = await r.json();
+    if (data.since === rows.length && data.rows.length) {
+      rows.push(...data.rows);
+      scrub.max = rows.length - 1;
+    }
+    $("status").textContent = rows.length ? `${rows.length} baris, ${rows.at(-1).t.toFixed(1)} s` : "menunggu demo: SITL menyala + takeoff ±30–60 s…";
+  } catch (e) {
+    $("status").textContent = "server tidak menjawab";
+  }
+}
+
+const fmt = (v, unit, d = 1) => (v === null || v === undefined || Number.isNaN(v)) ? "–" : `${Number(v).toFixed(d)} ${unit}`;
+
+function show(i) {
+  const r = rows[i];
+  if (!r) return;
+  const [n, e, alt] = r.drone;
+  drone.position.copy(P(n, e, alt));
+  drone.rotation.set(0, -r.yaw, 0);  // yaw clockwise from north; three.js rotates counter-clockwise about +y
+  shadow.position.copy(P(n, e, 0.02));
+  person.position.copy(P(r.person[0], r.person[1], 0.85));
+  personMat.opacity = r.person_visible ? 1 : 0.25;
+
+  const from = Math.max(0, i - 3000);
+  setLine(droneTrail, rows.slice(from, i + 1).map((q) => P(q.drone[0], q.drone[1], q.drone[2])));
+  setLine(personTrail, rows.slice(from, i + 1).map((q) => P(q.person[0], q.person[1], 0.05)));
+  sight.visible = !!r.box;
+  if (r.box) setLine(sight, [P(n, e, alt), P(r.person[0], r.person[1], 1.0)]);
+
+  $("t").textContent = `${r.t.toFixed(1)} s`;
+  $("phase").textContent = r.phase;
+  $("mode").textContent = `${r.mode} · ${r.landed ?? "?"}`;
+  const act = $("action"); act.textContent = r.action.toUpperCase(); act.className = r.action;
+  $("reason").textContent = r.reason;
+  $("vx").textContent = r.vx_cmd === null ? "tidak dikirim" : fmt(r.vx_cmd, "m/s", 2);
+  $("yaw").textContent = r.yaw_rate_cmd === null ? "tidak dikirim" : fmt(r.yaw_rate_cmd * 180 / Math.PI, "°/s");
+  $("alt").textContent = fmt(alt, "m");
+  $("speed").textContent = fmt(r.speed, "m/s", 2);
+  $("dist").textContent = fmt(r.dist, "m");
+  $("home").textContent = fmt(r.home_dist, "m");
+  $("cmdreason").textContent = r.cmd_reason;
+  drawCam(r);
+
+  if (followDrone) {
+    const target = P(n, e, alt * 0.5);
+    camera.position.add(target.clone().sub(controls.target));
+    controls.target.copy(target);
+  }
+  scrub.value = i;
+}
+
+function drawCam(r) {
+  const c = $("camview"), g = c.getContext("2d");
+  g.fillStyle = "#1b2a1b"; g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = "rgba(255,255,255,.15)"; g.beginPath();
+  g.moveTo(c.width / 2, 0); g.lineTo(c.width / 2, c.height); g.moveTo(0, c.height / 2); g.lineTo(c.width, c.height / 2); g.stroke();
+  if (!r.box) {
+    g.fillStyle = "#9aa4b2"; g.font = "12px sans-serif"; g.textAlign = "center";
+    g.fillText(r.person_visible ? "orang di luar frame" : "orang tertutup", c.width / 2, c.height / 2 - 6);
+    return;
+  }
+  const { cx, cy, w, h } = r.box;
+  g.strokeStyle = "#3ddc84"; g.lineWidth = 2;
+  g.strokeRect((cx - w / 2) * c.width, (cy - h / 2) * c.height, Math.max(2, w * c.width), h * c.height);
+  g.fillStyle = "#3ddc84"; g.font = "11px sans-serif"; g.textAlign = "left";
+  g.fillText("person", (cx - w / 2) * c.width, Math.max(10, (cy - h / 2) * c.height - 3));
+}
+
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "⏸" : "▶"; replayClock = null; };
+$("live").onclick = () => { live = !live; $("live").classList.toggle("on", live); if (live) { playing = true; $("play").textContent = "⏸"; } };
+$("follow").onclick = () => { followDrone = !followDrone; $("follow").classList.toggle("on", followDrone); };
+scrub.oninput = () => { live = false; $("live").classList.remove("on"); idx = Number(scrub.value); replayClock = null; show(idx); };
+
+function frame(ms) {
+  requestAnimationFrame(frame);
+  if (ms - lastPoll > 200) { lastPoll = ms; poll(); }
+  if (rows.length) {
+    if (live) idx = rows.length - 1;
+    else if (playing && idx < rows.length - 1) {
+      // replay at real speed, using the trace's own clock
+      if (replayClock === null) replayClock = { wall: ms, t: rows[Math.max(idx, 0)].t };
+      const want = replayClock.t + (ms - replayClock.wall) / 1000;
+      while (idx < rows.length - 1 && rows[idx + 1].t <= want) idx++;
+    }
+    if (idx < 0) idx = 0;
+    show(idx);
+  }
+  controls.update();
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

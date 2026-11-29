@@ -1,0 +1,5 @@
+# Precision landing from a companion computer (LANDING_TARGET over MAVLink),
+# no rangefinder: the brain sends the marker range itself.
+PLND_ENABLED 1
+PLND_TYPE 1
+PLND_EST_TYPE 1

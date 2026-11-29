@@ -1,0 +1,5 @@
+# macOS clang auto-vectorises float code into packed SSE ops whose unused
+# lanes can hold garbage NaNs. With SITL's FP traps on, that aborts SITL at
+# random (seen in AC_PosControl::init_xy_controller during GUIDED takeoff).
+# Linux builds keep the traps.
+SIM_FLOAT_EXCEPT 0

@@ -1,0 +1,20 @@
+[project]
+name = "fyl-brain"
+version = "0.1.0"
+description = "Companion-computer code for the Fyl drone (runs on Raspberry Pi 5, tested in ArduPilot SITL)"
+requires-python = ">=3.11"
+dependencies = [
+  "pymavlink>=2.4.41",
+  "numpy>=1.26",
+  "opencv-python-headless>=4.8",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.setuptools.packages.find]
+include = ["brain*"]
